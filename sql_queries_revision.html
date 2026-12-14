@@ -1,0 +1,100 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Amazon Ads SQL Interview Guide</title><style>body{font:16px/1.65 system-ui;background:#eef4ff;color:#17243e;margin:0}main{max-width:1000px;margin:auto;padding:24px}header{background:linear-gradient(120deg,#172554,#4338ca,#087e8b);color:white;padding:32px;border-radius:22px}h1{line-height:1.2}article,nav,aside{background:white;border-radius:16px;padding:22px;margin:20px 0;box-shadow:0 4px 18px #243b6420}h2{color:#3730a3}pre{background:#101b31;color:#b9f6e0;padding:18px;border-radius:12px;overflow:auto;font-size:14px}button,input{font:inherit}button{background:#4338ca;color:white;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}a{color:#4338ca}header a{color:white}.tip{border-left:4px solid #0d9488;padding:12px;background:#e6fffa}summary{cursor:pointer;font-weight:bold}nav a{display:block}label{display:block}input[type=search]{width:95%;padding:10px;border-radius:8px;border:1px solid #aab}progress{width:100%}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:left}.bar{background:#0d9488;color:white;padding:5px;border-radius:5px;min-width:55px} @media print{button,nav,input,progress{display:none}article{break-inside:avoid}pre{white-space:pre-wrap}}</style><main><header><small>DATA SCIENCE • INTERVIEW PREPARATION • T-SQL</small><h1>Amazon Ads Traffic Quality<br>SQL Interview Guide</h1><p>10 worked problems, business applications, interactive examples and revision checklist.</p><p>Representative practice questions, not official Amazon questions. Assumed schemas; SQL has not been executed on a live SQL Server.</p></header><nav><h2>Study dashboard</h2><input type="search" id="search" placeholder="Search questions or SQL keywords"><p id="progressText">0 / 10 mastered</p><progress id="progress" max="10" value="0"></progress><a href="#q1">1. Third-highest salary</a><a href="#q2">2. Three consecutive login days</a><a href="#q3">3. Rolling seven-day average</a><a href="#q4">4. Sessionization</a><a href="#q5">5. Advertising conversion funnel</a><a href="#q6">6. Monthly cohort retention</a><a href="#q7">7. Outlier detection using IQR</a><a href="#q8">8. Duplicate ad clicks</a><a href="#q9">9. Top three campaigns by CTR</a><a href="#q10">10. Consecutive suspicious traffic periods</a></nav><article id="q1"><h2>01 · Third-highest salary</h2><p>DENSE_RANK handles ties without skipping ranks.</p><details open><summary>SQL Server solution</summary><button onclick="copyCode(this)">Copy SQL</button><pre><code>WITH ranked AS (
+ SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS rnk
+ FROM employees
+)
+SELECT DISTINCT salary FROM ranked WHERE rnk = 3;</code></pre></details><p class="tip"><b>Interview insight:</b> Returns the third distinct salary, or no row if fewer than three exist.</p><label><input type="checkbox" class="master" data-id="1" onchange="update()"> I can explain and write this query independently</label></article><article id="q2"><h2>02 · Three consecutive login days</h2><p>Deduplicate dates, then subtract row numbers to identify islands.</p><details open><summary>SQL Server solution</summary><button onclick="copyCode(this)">Copy SQL</button><pre><code>WITH daily AS (
+ SELECT DISTINCT user_id, CAST(login_time AS DATE) AS login_date FROM user_logins
+), ranked AS (
+ SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date) AS rn FROM daily
+), grouped AS (
+ SELECT *, DATEADD(DAY,-CAST(rn AS INT),login_date) AS grp FROM ranked
+)
+SELECT user_id, MIN(login_date) AS start_date, MAX(login_date) AS end_date,
+ COUNT(*) AS consecutive_days
+FROM grouped GROUP BY user_id,grp HAVING COUNT(*) &gt;= 3;</code></pre></details><p class="tip"><b>Interview insight:</b> Useful for persistent device or user activity.</p><label><input type="checkbox" class="master" data-id="2" onchange="update()"> I can explain and write this query independently</label></article><article id="q3"><h2>03 · Rolling seven-day average</h2><p>Use a calendar spine to ensure seven rows represent seven calendar days.</p><details open><summary>SQL Server solution</summary><button onclick="copyCode(this)">Copy SQL</button><pre><code>WITH daily AS (
+ SELECT CAST(click_time AS DATE) AS click_date, COUNT_BIG(*) AS total_clicks
+ FROM ad_clicks GROUP BY CAST(click_time AS DATE)
+), filled AS (
+ SELECT c.calendar_date AS click_date, COALESCE(d.total_clicks,0) AS total_clicks
+ FROM calendar c LEFT JOIN daily d ON c.calendar_date=d.click_date
+ WHERE c.calendar_date BETWEEN (SELECT MIN(click_date) FROM daily)
+ AND (SELECT MAX(click_date) FROM daily)
+)
+SELECT *, AVG(CAST(total_clicks AS FLOAT)) OVER (
+ ORDER BY click_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS rolling_avg
+FROM filled;</code></pre></details><p class="tip"><b>Interview insight:</b> Assumes missing days are truly zero, not missing ingestion. First six days use partial windows.</p><label><input type="checkbox" class="master" data-id="3" onchange="update()"> I can explain and write this query independently</label></article><article id="q4"><h2>04 · Sessionization</h2><p>LAG finds the previous event; cumulative SUM assigns sessions.</p><details open><summary>SQL Server solution</summary><button onclick="copyCode(this)">Copy SQL</button><pre><code>WITH previous_event AS (
+ SELECT *, LAG(event_time) OVER (PARTITION BY user_id ORDER BY event_time,event_id) AS prev_time
+ FROM user_events
+), flags AS (
+ SELECT *, CASE WHEN prev_time IS NULL OR event_time &gt; DATEADD(MINUTE,30,prev_time)
+ THEN 1 ELSE 0 END AS new_session FROM previous_event
+), sessions AS (
+ SELECT *, SUM(CAST(new_session AS BIGINT)) OVER (PARTITION BY user_id ORDER BY event_time,event_id ROWS UNBOUNDED PRECEDING) AS session_id FROM flags
+)
+SELECT user_id,session_id,MIN(event_time) AS session_start,MAX(event_time) AS session_end,COUNT_BIG(*) AS event_count
+FROM sessions GROUP BY user_id,session_id;</code></pre></details><p class="tip"><b>Interview insight:</b> A gap strictly greater than 30 minutes starts a session. Use deterministic event ordering.</p><label>Inactivity threshold (minutes): <output id="gapout">30</output><input id="gap" type="range" min="5" max="60" value="30" oninput="sessions()"></label><p id="sessiondemo"></p><label><input type="checkbox" class="master" data-id="4" onchange="update()"> I can explain and write this query independently</label></article><article id="q5"><h2>05 · Advertising conversion funnel</h2><p>Find the first impression, then the first subsequent click, then conversion.</p><details open><summary>SQL Server solution</summary><button onclick="copyCode(this)">Copy SQL</button><pre><code>WITH impressions AS (
+ SELECT user_id,campaign_id,MIN(event_time) AS impression_time FROM ad_events
+ WHERE event_type=&#x27;impression&#x27; GROUP BY user_id,campaign_id
+), clicks AS (
+ SELECT i.user_id,i.campaign_id,MIN(e.event_time) AS click_time FROM impressions i
+ JOIN ad_events e ON e.user_id=i.user_id AND e.campaign_id=i.campaign_id
+ AND e.event_type=&#x27;click&#x27; AND e.event_time&gt;=i.impression_time GROUP BY i.user_id,i.campaign_id
+), conversions AS (
+ SELECT c.user_id,c.campaign_id,MIN(e.event_time) AS conversion_time FROM clicks c
+ JOIN ad_events e ON e.user_id=c.user_id AND e.campaign_id=c.campaign_id
+ AND e.event_type=&#x27;conversion&#x27; AND e.event_time&gt;=c.click_time GROUP BY c.user_id,c.campaign_id
+)
+SELECT i.campaign_id,COUNT_BIG(*) AS impression_users,COUNT_BIG(c.user_id) AS click_users,
+ COUNT_BIG(v.user_id) AS converted_users,
+ 100.0*COUNT_BIG(c.user_id)/NULLIF(COUNT_BIG(*),0) AS click_pct,
+ 100.0*COUNT_BIG(v.user_id)/NULLIF(COUNT_BIG(c.user_id),0) AS conversion_pct
+FROM impressions i LEFT JOIN clicks c ON i.user_id=c.user_id AND i.campaign_id=c.campaign_id
+LEFT JOIN conversions v ON i.user_id=v.user_id AND i.campaign_id=v.campaign_id
+GROUP BY i.campaign_id;</code></pre></details><p class="tip"><b>Interview insight:</b> User-level funnel, not event-level CTR. Production attribution needs a defined time window.</p><h3>Example funnel</h3><div class="bar" style="width:90%">100,000 impressions</div><div class="bar" style="width:20%;background:#2563eb">8,000 clicks</div><div class="bar" style="width:12%;background:#7c3aed">400 conversions</div><p>8% user click rate; 5% click-to-conversion rate.</p><label><input type="checkbox" class="master" data-id="5" onchange="update()"> I can explain and write this query independently</label></article><article id="q6"><h2>06 · Monthly cohort retention</h2><p>Assign first observed activity month and count distinct active users by elapsed month.</p><details open><summary>SQL Server solution</summary><button onclick="copyCode(this)">Copy SQL</button><pre><code>WITH cohorts AS (
+ SELECT user_id,DATEFROMPARTS(YEAR(MIN(activity_date)),MONTH(MIN(activity_date)),1) AS cohort_month
+ FROM user_activity GROUP BY user_id
+), activity AS (
+ SELECT DISTINCT user_id,DATEFROMPARTS(YEAR(activity_date),MONTH(activity_date),1) AS activity_month FROM user_activity
+), cohort_size AS (
+ SELECT cohort_month,COUNT_BIG(*) AS total_users FROM cohorts GROUP BY cohort_month
+)
+SELECT c.cohort_month,DATEDIFF(MONTH,c.cohort_month,a.activity_month) AS month_number,
+ COUNT_BIG(DISTINCT a.user_id) AS active_users,
+ 100.0*COUNT_BIG(DISTINCT a.user_id)/MAX(s.total_users) AS retention_pct
+FROM cohorts c JOIN activity a ON c.user_id=a.user_id JOIN cohort_size s ON c.cohort_month=s.cohort_month
+GROUP BY c.cohort_month,DATEDIFF(MONTH,c.cohort_month,a.activity_month)
+ORDER BY c.cohort_month,month_number;</code></pre></details><p class="tip"><b>Interview insight:</b> Zero-activity months need a cohort-month spine; incomplete observation months should be marked.</p><h3>Illustrative retention matrix</h3><table><tr><th>Cohort</th><th>M0</th><th>M1</th><th>M2</th><th>M3</th></tr><tr><th>Jan</th><td style="background:rgba(13,148,136,0.6666666666666666)">100%</td><td style="background:rgba(13,148,136,0.52)">78%</td><td style="background:rgba(13,148,136,0.43333333333333335)">65%</td><td style="background:rgba(13,148,136,0.3466666666666667)">52%</td></tr><tr><th>Feb</th><td style="background:rgba(13,148,136,0.6666666666666666)">100%</td><td style="background:rgba(13,148,136,0.5466666666666666)">82%</td><td style="background:rgba(13,148,136,0.46)">69%</td><td>—</td></tr><tr><th>Mar</th><td style="background:rgba(13,148,136,0.6666666666666666)">100%</td><td style="background:rgba(13,148,136,0.5)">75%</td><td>—</td><td>—</td></tr><tr><th>Apr</th><td style="background:rgba(13,148,136,0.6666666666666666)">100%</td><td>—</td><td>—</td><td>—</td></tr></table><label><input type="checkbox" class="master" data-id="6" onchange="update()"> I can explain and write this query independently</label></article><article id="q7"><h2>07 · Outlier detection using IQR</h2><p>IQR = Q3 − Q1; lower = Q1 − 1.5 × IQR; upper = Q3 + 1.5 × IQR.</p><details open><summary>SQL Server solution</summary><button onclick="copyCode(this)">Copy SQL</button><pre><code>WITH quartiles AS (
+ SELECT *,PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY price) OVER (PARTITION BY category) AS q1,
+ PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY price) OVER (PARTITION BY category) AS q3
+ FROM transactions WHERE price IS NOT NULL
+)
+SELECT *,q3-q1 AS iqr FROM quartiles
+WHERE price &lt; q1-1.5*(q3-q1) OR price &gt; q3+1.5*(q3-q1);</code></pre></details><p class="tip"><b>Interview insight:</b> Robust to extreme values; outliers are candidates for investigation, not proof of fraud.</p><h3>Interactive IQR calculator</h3><label>Q1 <input id="qone" type="number" value="20" oninput="iqr()"></label><label>Q3 <input id="qthree" type="number" value="40" oninput="iqr()"></label><label>Multiplier <input id="mult" type="number" min="0" step="0.5" value="1.5" oninput="iqr()"></label><p id="iqrout" class="tip"></p><label><input type="checkbox" class="master" data-id="7" onchange="update()"> I can explain and write this query independently</label></article><article id="q8"><h2>08 · Duplicate ad clicks</h2><p>GROUP BY finds duplicate keys; ROW_NUMBER identifies extra rows.</p><details open><summary>SQL Server solution</summary><button onclick="copyCode(this)">Copy SQL</button><pre><code>SELECT user_id,ad_id,click_time,COUNT_BIG(*) AS duplicate_count
+FROM ad_clicks GROUP BY user_id,ad_id,click_time HAVING COUNT_BIG(*)&gt;1;
+
+WITH ranked AS (
+ SELECT *,ROW_NUMBER() OVER (PARTITION BY user_id,ad_id,click_time ORDER BY click_id) AS rn FROM ad_clicks
+)
+SELECT * FROM ranked WHERE rn&gt;1;</code></pre></details><p class="tip"><b>Interview insight:</b> Prefer a unique event identifier for ingestion deduplication. Identical timestamps do not prove fraud.</p><label><input type="checkbox" class="master" data-id="8" onchange="update()"> I can explain and write this query independently</label></article><article id="q9"><h2>09 · Top three campaigns by CTR</h2><p>CTR = 100 × total clicks / total impressions. Aggregate before ranking.</p><details open><summary>SQL Server solution</summary><button onclick="copyCode(this)">Copy SQL</button><pre><code>WITH metrics AS (
+ SELECT category,campaign_id,SUM(CAST(clicks AS BIGINT)) AS total_clicks,
+ SUM(CAST(impressions AS BIGINT)) AS total_impressions,
+ 100.0*SUM(CAST(clicks AS BIGINT))/NULLIF(SUM(CAST(impressions AS BIGINT)),0) AS ctr
+ FROM campaign_metrics GROUP BY category,campaign_id
+ HAVING SUM(CAST(impressions AS BIGINT))&gt;=1000
+), ranked AS (
+ SELECT *,DENSE_RANK() OVER (PARTITION BY category ORDER BY ctr DESC) AS rnk FROM metrics
+)
+SELECT * FROM ranked WHERE rnk&lt;=3;</code></pre></details><p class="tip"><b>Interview insight:</b> Minimum 1,000 impressions is illustrative. Ties can return more than three campaigns; use ROW_NUMBER for exactly three.</p><label><input type="checkbox" class="master" data-id="9" onchange="update()"> I can explain and write this query independently</label></article><article id="q10"><h2>10 · Consecutive suspicious traffic periods</h2><p>Filter daily IVT rates above 20%, then identify consecutive dates.</p><details open><summary>SQL Server solution</summary><button onclick="copyCode(this)">Copy SQL</button><pre><code>WITH daily AS (
+ SELECT publisher_id,CAST(event_time AS DATE) AS event_date,COUNT_BIG(*) AS total_clicks,
+ SUM(CAST(CASE WHEN is_invalid=1 THEN 1 ELSE 0 END AS BIGINT)) AS invalid_clicks
+ FROM ad_clicks GROUP BY publisher_id,CAST(event_time AS DATE)
+), flagged AS (
+ SELECT * FROM daily WHERE 1.0*invalid_clicks/NULLIF(total_clicks,0)&gt;0.20
+), ranked AS (
+ SELECT *,ROW_NUMBER() OVER (PARTITION BY publisher_id ORDER BY event_date) AS rn FROM flagged
+), islands AS (
+ SELECT *,DATEADD(DAY,-CAST(rn AS INT),event_date) AS grp FROM ranked
+)
+SELECT publisher_id,MIN(event_date) AS anomaly_start,MAX(event_date) AS anomaly_end,
+ COUNT(*) AS consecutive_days,100.0*SUM(invalid_clicks)/NULLIF(SUM(total_clicks),0) AS ivt_rate
+FROM islands GROUP BY publisher_id,grp HAVING COUNT(*)&gt;=3;</code></pre></details><p class="tip"><b>Interview insight:</b> 20% is illustrative, not an Amazon threshold. Assumes invalid labels are complete; unknown labels need separate handling.</p><h3>Illustrative daily IVT rates</h3><svg viewBox="0 0 400 150" width="100%" role="img" aria-label="Days five through seven exceed 20 percent"><path d="M20 80 H380" stroke="#dc2626" stroke-dasharray="5 4"/><polyline points="20,116 60,110 100,104 140,113 180,65 220,44 260,56 300,107 340,113 380,110" fill="none" stroke="#2563eb" stroke-width="3"/><text x="20" y="75" fill="#dc2626">20% threshold</text><text x="180" y="25">Days 5–7</text></svg><label><input type="checkbox" class="master" data-id="10" onchange="update()"> I can explain and write this query independently</label></article><aside><h2>Revision priorities</h2><p><b>Very high:</b> window functions, conditional aggregation, sessionization, time-series anomaly detection, gaps and islands, funnels, join cardinality.</p><p><b>High:</b> CTEs, subqueries, percentiles, standard deviation, execution plans, indexing, partitioning, cohorts, deduplication, NULL handling.</p><p>Explain granularity, denominator selection, missing data, duplicate handling, statistical reliability and business implications.</p></aside></main><script>function copyCode(b){const t=b.nextElementSibling.innerText;if(navigator.clipboard){navigator.clipboard.writeText(t).then(()=>b.textContent='Copied').catch(()=>fallback(t,b))}else fallback(t,b)}function fallback(t,b){let a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();b.textContent=document.execCommand('copy')?'Copied':'Select code to copy';a.remove()}function update(){let a=[...document.querySelectorAll('.master')];let n=a.filter(x=>x.checked).length;document.getElementById('progress').value=n;document.getElementById('progressText').textContent=n+' / 10 mastered';try{localStorage.setItem('sqlmaster',JSON.stringify(a.map(x=>x.checked)))}catch(e){}}try{let a=JSON.parse(localStorage.getItem('sqlmaster')||'[]');document.querySelectorAll('.master').forEach((x,i)=>x.checked=!!a[i])}catch(e){}update();document.getElementById('search').oninput=e=>document.querySelectorAll('article').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()));function sessions(){let g=+document.getElementById('gap').value;document.getElementById('gapout').value=g;let n=1;document.getElementById('sessiondemo').textContent=[0,10,20,65,70].map((v,i,a)=>{if(i&&v-a[i-1]>g)n++;return (10+Math.floor(v/60))+':'+String(v%60).padStart(2,'0')+' → S'+n}).join(' | ')}function iqr(){let a=+document.getElementById('qone').value,b=+document.getElementById('qthree').value,k=+document.getElementById('mult').value;document.getElementById('iqrout').textContent=b<a||k<0?'Enter Q3 ≥ Q1 and a nonnegative multiplier.':`IQR = ${b-a}; lower bound = ${a-k*(b-a)}; upper bound = ${b+k*(b-a)}`}sessions();iqr();</script></html>
