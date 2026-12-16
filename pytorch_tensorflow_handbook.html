@@ -1,0 +1,413 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PyTorch & TensorFlow | Practical Coding Handbook</title><script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},svg:{fontCache:'global'}};</script><script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script><style>*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui;color:#20304a;background:#f0f5ff}header{padding:48px max(5vw,20px);background:linear-gradient(120deg,#5634cf,#087dbb,#0b9c88);color:white}h1{font-size:clamp(32px,5vw,58px);line-height:1.1;margin:0 0 16px}header p{max-width:850px}main{max-width:1100px;margin:auto;padding:20px}nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}nav a{background:white;padding:10px;border-radius:10px;color:#4430a5;text-decoration:none}section{background:white;border-radius:18px;margin:24px 0;padding:clamp(16px,4vw,36px);border-top:6px solid #7555dc;box-shadow:0 5px 20px #293d7810;overflow:auto}section:nth-of-type(3n){border-color:#00a6a0}section:nth-of-type(3n+1){border-color:#f18b38}h2{font-size:28px;color:#4931a7;line-height:1.2}h3{color:#087d88}.tag{font-size:12px;letter-spacing:2px;font-weight:bold;color:#7850bf}pre{position:relative;background:#17243b;color:#e5f5ff;padding:45px 16px 16px;border-radius:12px;overflow:auto;font-size:13px;line-height:1.5}button{background:#6543d5;color:white;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;margin:3px}button.copy{position:absolute;right:8px;top:6px;background:#365174}table{border-collapse:collapse;width:100%;margin:16px 0}td,th{padding:10px;border-bottom:1px solid #dce4f4;text-align:left}th{background:#e7e4ff}details{background:#f1f7ff;border-left:4px solid #1598be;padding:12px;margin:10px 0;border-radius:8px}summary{cursor:pointer;font-weight:650}.lab{background:linear-gradient(135deg,#e9faff,#f5edff);border:1px solid #c9d9f5;border-radius:14px;padding:18px;margin:20px 0}label{display:block;margin:8px 0}input[type=range]{width:min(100%,400px);accent-color:#6543d5}input[type=number]{width:85px;padding:6px}canvas{width:100%;height:230px;background:white;border-radius:8px}output{display:block;font-weight:bold;color:#5136a9}#matrix{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;max-width:480px}#matrix span{padding:8px 2px;text-align:center;border-radius:5px;font-size:12px}.check{margin-top:24px;color:#087d88}#search{width:100%;padding:12px;border:1px solid #c5c9e7;border-radius:10px;font:inherit}progress{width:100%;accent-color:#08a78d}footer{padding:25px;text-align:center}</style></head><body><header><p>AI / ML ENGINEER • PRACTICAL INTERVIEW SERIES</p><h1>PyTorch &amp; TensorFlow</h1><p>From gradients to Transformers: mathematical intuition, executable toy examples, debugging and production engineering.</p></header><main><p>Study in order or jump to a module. MathJax requires internet access; the interactive labs use local JavaScript. All datasets are synthetic. Code examples are educational and have not been executed against installed frameworks.</p><input id="search" placeholder="Search modules, algorithms or code…"><p id="status"></p><progress id="progress" max="12" value="0"></progress><nav><a href="#s1">01 · Setup and framework mental model</a><a href="#s2">02 · Tensors, calculus and automatic differentiation</a><a href="#s3">03 · Loss functions and numerical stability</a><a href="#s4">04 · Activations, initialization and optimization</a><a href="#s5">05 · ANN — tabular classification</a><a href="#s6">06 · CNN — image classification</a><a href="#s7">07 · RNN, LSTM and GRU — sequence classification</a><a href="#s8">08 · Transformer — attention-based sequence classification</a><a href="#s9">09 · Decoder-only language modeling and masks</a><a href="#s10">10 · Custom training, regularization and validation</a><a href="#s11">11 · Performance, debugging and production inference</a><a href="#s12">12 · Interview practice — scenario answers</a></nav><section id="s1"><span class="tag">MODULE 01</span><h2>Setup and framework mental model</h2><p>PyTorch uses eager tensor operations and autograd; TensorFlow 2 also defaults to eager execution and can compile functions with tf.function. Keras provides a high-level training interface. Both differentiate computational graphs, support accelerators and implement the same mathematical models.</p><table><tr><th>Concept</th><th>PyTorch</th><th>TensorFlow</th></tr><tr><td>Model</td><td>nn.Module</td><td>keras.Model</td></tr><tr><td>Gradient</td><td>loss.backward()</td><td>GradientTape</td></tr><tr><td>Batching</td><td>DataLoader</td><td>tf.data.Dataset</td></tr><tr><td>Image layout</td><td>NCHW</td><td>NHWC by default</td></tr><tr><td>Inference</td><td>eval() + inference_mode()</td><td>training=False</td></tr></table><p>Use separate Python environments if GPU dependencies conflict. Install framework builds appropriate to your OS and accelerator. The examples target PyTorch 2.x and TensorFlow 2.x with Keras; CPU is sufficient for the toy datasets.</p><pre><button class="copy">Copy code</button><code>python -m pip install torch torchvision numpy scikit-learn
+# In a separate environment if needed:
+python -m pip install tensorflow numpy scikit-learn</code></pre><details><summary>Which framework would you choose?</summary><p>I would choose based on team expertise, deployment constraints and ecosystem. PyTorch is convenient for custom research loops; Keras makes standard training concise. I would benchmark the actual workload rather than assume either is faster.</p></details><label class="check"><input type="checkbox" data-done="1"> Mark revised</label></section><section id="s2"><span class="tag">MODULE 02</span><h2>Tensors, calculus and automatic differentiation</h2><p>A tensor is a multidimensional array. A batch of tabular features has shape \(B\times d\). Broadcasting aligns trailing dimensions; matrix multiplication contracts the inner dimensions. A reshape changes logical dimensions, whereas a transpose changes axis order.</p>\[z=XW+b,\quad \hat y=\sigma(z),\quad L=\frac1B\sum_i(\hat y_i-y_i)^2\]\[\frac{\partial L}{\partial W}=X^T\left[\frac{2}{B}(\hat y-y)\odot\sigma'(z)\right]\]<p>The chain rule propagates gradients backward through each operation. Reverse-mode differentiation computes vector-Jacobian products without constructing the full Jacobian. For a scalar loss, this is efficient even with millions of parameters.</p><pre><button class="copy">Copy code</button><code>import torch
+x = torch.tensor([2., 3.], requires_grad=True)
+y = (x**2).sum()
+y.backward()
+print(x.grad)  # tensor([4., 6.])</code></pre><pre><button class="copy">Copy code</button><code>import tensorflow as tf
+x = tf.Variable([2., 3.])
+with tf.GradientTape() as tape:
+    y = tf.reduce_sum(x**2)
+print(tape.gradient(y, x))  # [4., 6.]</code></pre><p>PyTorch accumulates gradients by default; clear them before each independent optimization step. TensorFlow tapes are normally single-use. Detaching a tensor or converting to NumPy inside the differentiable path can break gradients.</p><div class="lab"><h3>Gradient descent lab</h3><p>Minimize \(L(w)=(w-3)^2\), so \(w_{t+1}=w_t-2\eta(w_t-3)\). Convergence requires \(0&lt;\eta&lt;1\).</p><label>Learning rate <input id="lr" type="range" min="0.01" max="1.2" step="0.01" value="0.2"></label><canvas id="gd"></canvas><output id="gdout"></output></div><label class="check"><input type="checkbox" data-done="2"> Mark revised</label></section><section id="s3"><span class="tag">MODULE 03</span><h2>Loss functions and numerical stability</h2><p>Maximum likelihood minimizes negative log probability. Gaussian noise with fixed variance gives squared error; Bernoulli observations give binary cross-entropy; categorical observations give multiclass cross-entropy.</p>\[L_{MSE}=\frac1n\sum_i(y_i-\hat y_i)^2,\quad L_{MAE}=\frac1n\sum_i|y_i-\hat y_i|\]\[L_{Huber}(r)=\begin{cases}r^2/2&|r|\le\delta\\\delta(|r|-\delta/2)&\text{otherwise}\end{cases}\]\[L_{BCE}=-y\log p-(1-y)\log(1-p),\quad p=\sigma(z)\]\[L_{BCE}(z,y)=\max(z,0)-zy+\log(1+e^{-|z|})\]\[L_{CE}=-z_y+\log\sum_j e^{z_j},\quad \frac{\partial L}{\partial z_j}=p_j-\mathbf1[j=y]\]<p>Subtract the maximum logit before exponentiation to avoid overflow. Feed raw logits to PyTorch CrossEntropyLoss or BCEWithLogitsLoss, and set from_logits=True in Keras. Do not apply softmax twice.</p><table><tr><th>Task</th><th>Objective</th></tr><tr><td>Imbalanced classification</td><td>Focal: \(-\alpha_t(1-p_t)^\gamma\log p_t\)</td></tr><tr><td>Segmentation</td><td>Dice: \(1-(2\sum py+\epsilon)/(\sum p+\sum y+\epsilon)\)</td></tr><tr><td>Metric learning</td><td>Triplet: \(\max(0,d(a,p)-d(a,n)+m)\)</td></tr><tr><td>Language modeling</td><td>\(-\sum_t\log p(x_t\mid x_{&lt;t})\), averaged over valid tokens</td></tr></table><div class="lab"><h3>Robust loss comparison</h3><label>Huber delta <input id="delta" type="range" min="0.1" max="3" step="0.1" value="1"></label><canvas id="lossplot"></canvas><output id="lossout"></output></div><pre><button class="copy">Copy code</button><code>import torch
+import torch.nn.functional as F
+
+def focal_loss(logits, targets, alpha=.25, gamma=2.):
+    bce = F.binary_cross_entropy_with_logits(logits, targets, reduction=&#x27;none&#x27;)
+    pt = torch.exp(-bce)
+    at = alpha*targets + (1-alpha)*(1-targets)
+    return (at*(1-pt)**gamma*bce).mean()</code></pre><pre><button class="copy">Copy code</button><code>import tensorflow as tf
+
+def focal_loss(y_true, logits, alpha=.25, gamma=2.):
+    y_true = tf.cast(y_true, logits.dtype)
+    bce = tf.nn.sigmoid_cross_entropy_with_logits(labels=y_true, logits=logits)
+    pt = tf.exp(-bce)
+    at = alpha*y_true + (1-alpha)*(1-y_true)
+    return tf.reduce_mean(at*(1-pt)**gamma*bce)</code></pre><details><summary>Why focal loss?</summary><p>Easy negatives can dominate the gradient in a highly imbalanced task. Focal loss downweights well-classified examples. I would compare it against weighted cross-entropy and threshold tuning on representative validation data.</p></details><label class="check"><input type="checkbox" data-done="3"> Mark revised</label></section><section id="s4"><span class="tag">MODULE 04</span><h2>Activations, initialization and optimization</h2>\[\sigma(x)=\frac1{1+e^{-x}},\quad \sigma'(x)=\sigma(x)(1-\sigma(x))\]\[\tanh'(x)=1-\tanh^2(x),\quad \operatorname{ReLU}(x)=\max(0,x)\]\[\operatorname{GELU}(x)=x\Phi(x),\quad \operatorname{SiLU}(x)=x\sigma(x)\]<p>Sigmoid saturates; ReLU can die for consistently negative preactivations. GELU and SiLU are smooth alternatives. Xavier initialization balances forward/backward variance, with \(\operatorname{Var}(W)=2/(fan_{in}+fan_{out})\); He initialization uses \(2/fan_{in}\) for ReLU.</p>\[g_t=\nabla_\theta L_t,\quad m_t=\beta_1m_{t-1}+(1-\beta_1)g_t,\quad v_t=\beta_2v_{t-1}+(1-\beta_2)g_t^2\]\[\hat m_t=m_t/(1-\beta_1^t),\quad \hat v_t=v_t/(1-\beta_2^t)\]\[\theta_{t+1}=(1-\eta\lambda)\theta_t-\eta\frac{\hat m_t}{\sqrt{\hat v_t}+\epsilon}\]<p>AdamW decouples weight decay from adaptive gradient scaling. SGD with momentum can generalize well but may require careful schedules. Gradient clipping rescales gradients when their norm exceeds a threshold.</p><div class="lab"><h3>Activation explorer</h3><select id="act"><option>ReLU</option><option>Sigmoid</option><option>Tanh</option><option>SiLU</option></select><canvas id="actplot"></canvas><p>Blue: activation; pink: derivative (numerical approximation).</p></div><label class="check"><input type="checkbox" data-done="4"> Mark revised</label></section><section id="s5"><span class="tag">MODULE 05</span><h2>ANN — tabular classification</h2><p>A dense layer learns an affine transformation followed by a nonlinearity. For layer \(l\), \(a^{(l)}=f(W^{(l)}a^{(l-1)}+b^{(l)})\). Backpropagation gives</p>\[\delta^{(l)}=((W^{(l+1)})^T\delta^{(l+1)})\odot f'(z^{(l)}),\quad \nabla_{W^{(l)}}L=\delta^{(l)}(a^{(l-1)})^T\]<p>Without nonlinearities, stacked dense layers collapse into a single affine transformation. A layer with d inputs and h outputs has (d+1)h parameters. Tune depth, width, dropout, learning rate and batch size. For small tabular datasets compare against boosted trees.</p><details><summary>Training loss decreases but validation loss increases.</summary><p>That suggests overfitting, though I would first check split quality and leakage. I would restore the best checkpoint, reduce capacity or add regularization, and compare on an untouched test set.</p></details><p>Both scripts are standalone toy classification examples. The held-out split is validation for demonstration; reserve a separate untouched test set for real evaluation.</p><div class="tabs"><button data-tab="p">PyTorch</button><button data-tab="t">TensorFlow / Keras</button><div data-pane="p"><pre><button class="copy">Copy code</button><code>import numpy as np
+import torch
+from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
+from sklearn.model_selection import train_test_split
+
+torch.manual_seed(7)
+rng = np.random.default_rng(7)
+device = torch.device(&#x27;cuda&#x27; if torch.cuda.is_available() else &#x27;cpu&#x27;)
+X = rng.normal(size=(2000,20)).astype(&#x27;float32&#x27;)
+y = (X[:,0]*X[:,1]+X[:,2] &gt; 0).astype(&#x27;int64&#x27;)
+model = nn.Sequential(nn.Linear(20,64),nn.ReLU(),nn.Dropout(.2),nn.Linear(64,2))
+
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=.2, random_state=7, stratify=y)
+def loader(x, y, shuffle=False):
+    return DataLoader(TensorDataset(torch.from_numpy(x), torch.from_numpy(y).long()), batch_size=64, shuffle=shuffle)
+train, valid = loader(Xtr,ytr,True), loader(Xte,yte)
+model = model.to(device)
+opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+criterion = nn.CrossEntropyLoss()
+best = float(&#x27;inf&#x27;)
+import copy
+for epoch in range(8):
+    model.train()
+    for xb,yb in train:
+        xb,yb = xb.to(device),yb.to(device)
+        opt.zero_grad(set_to_none=True)
+        loss = criterion(model(xb),yb)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.)
+        opt.step()
+    model.eval()
+    total = correct = count = 0
+    with torch.inference_mode():
+        for xb,yb in valid:
+            xb,yb = xb.to(device),yb.to(device)
+            logits = model(xb)
+            total += criterion(logits,yb).item()*len(yb)
+            correct += (logits.argmax(1)==yb).sum().item()
+            count += len(yb)
+    val_loss = total/count
+    if val_loss &lt; best:
+        best = val_loss
+        best_state = copy.deepcopy(model.state_dict())
+    print(epoch, val_loss, correct/count)
+model.load_state_dict(best_state)
+torch.save(model.state_dict(), &#x27;model.pt&#x27;)</code></pre></div><div data-pane="t" hidden><pre><button class="copy">Copy code</button><code>import numpy as np
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers
+from sklearn.model_selection import train_test_split
+
+tf.keras.utils.set_random_seed(7)
+rng = np.random.default_rng(7)
+X = rng.normal(size=(2000,20)).astype(&#x27;float32&#x27;)
+y = (X[:,0]*X[:,1]+X[:,2] &gt; 0).astype(&#x27;int64&#x27;)
+model = keras.Sequential([keras.Input((20,)),layers.Dense(64,activation=&#x27;relu&#x27;),layers.Dropout(.2),layers.Dense(2)])
+
+Xtr,Xte,ytr,yte = train_test_split(X,y,test_size=.2,random_state=7,stratify=y)
+model.compile(optimizer=keras.optimizers.AdamW(learning_rate=1e-3),
+              loss=keras.losses.SparseCategoricalCrossentropy(from_logits=True),
+              metrics=[&#x27;accuracy&#x27;])
+model.fit(Xtr,ytr,validation_data=(Xte,yte),epochs=8,batch_size=64,
+          callbacks=[keras.callbacks.EarlyStopping(patience=2,restore_best_weights=True)])
+model.save(&#x27;model.keras&#x27;)</code></pre></div></div><label class="check"><input type="checkbox" data-done="5"> Mark revised</label></section><section id="s6"><span class="tag">MODULE 06</span><h2>CNN — image classification</h2><p>Deep learning convolution usually implements cross-correlation: a shared kernel slides over local image patches.</p>\[Y_{o,i,j}=b_o+\sum_{c,u,v}W_{o,c,u,v}X_{c,iS+uD-P,jS+vD-P}\]\[H_{out}=\left\lfloor\frac{H+2P-D(K-1)-1}{S}+1\right\rfloor,\quad N_{params}=C_{out}(C_{in}K_hK_w+1)\]<p>Weight sharing reduces parameters; pooling and stride reduce resolution. Translation equivariance is approximate near boundaries and with stride. Residual connections provide an identity gradient path. Tune filters, kernel, augmentation, learning rate and resolution. CNNs can struggle with global relationships; attention can help.</p><div class="lab"><h3>Convolution shape calculator</h3><label>Input size <input id="size" type="number" min="1" value="32"></label><label>Kernel <input id="kernel" type="number" min="1" value="3"></label><label>Stride <input id="stride" type="number" min="1" value="1"></label><label>Padding <input id="pad" type="number" min="0" value="1"></label><output id="cnn"></output></div><details><summary>How would you train with limited labeled images?</summary><p>I would start with a pretrained backbone, freeze it initially, train a new head, then fine-tune selected layers at a smaller learning rate. I would use realistic augmentation and split by source or subject to avoid near-duplicate leakage.</p></details><p>Both scripts are standalone toy classification examples. The held-out split is validation for demonstration; reserve a separate untouched test set for real evaluation.</p><div class="tabs"><button data-tab="p">PyTorch</button><button data-tab="t">TensorFlow / Keras</button><div data-pane="p"><pre><button class="copy">Copy code</button><code>import numpy as np
+import torch
+from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
+from sklearn.model_selection import train_test_split
+
+torch.manual_seed(7)
+rng = np.random.default_rng(7)
+device = torch.device(&#x27;cuda&#x27; if torch.cuda.is_available() else &#x27;cpu&#x27;)
+X = rng.normal(0,.2,(1200,1,16,16)).astype(&#x27;float32&#x27;)
+y = rng.integers(0,2,1200)
+for i,c in enumerate(y):
+    if c: X[i,0,:,7:9] += 1
+    else: X[i,0,7:9,:] += 1
+model = nn.Sequential(nn.Conv2d(1,16,3,padding=1),nn.ReLU(),nn.MaxPool2d(2),nn.Conv2d(16,32,3,padding=1),nn.ReLU(),nn.AdaptiveAvgPool2d((2,2)),nn.Flatten(),nn.Linear(128,2))
+
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=.2, random_state=7, stratify=y)
+def loader(x, y, shuffle=False):
+    return DataLoader(TensorDataset(torch.from_numpy(x), torch.from_numpy(y).long()), batch_size=64, shuffle=shuffle)
+train, valid = loader(Xtr,ytr,True), loader(Xte,yte)
+model = model.to(device)
+opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+criterion = nn.CrossEntropyLoss()
+best = float(&#x27;inf&#x27;)
+import copy
+for epoch in range(8):
+    model.train()
+    for xb,yb in train:
+        xb,yb = xb.to(device),yb.to(device)
+        opt.zero_grad(set_to_none=True)
+        loss = criterion(model(xb),yb)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.)
+        opt.step()
+    model.eval()
+    total = correct = count = 0
+    with torch.inference_mode():
+        for xb,yb in valid:
+            xb,yb = xb.to(device),yb.to(device)
+            logits = model(xb)
+            total += criterion(logits,yb).item()*len(yb)
+            correct += (logits.argmax(1)==yb).sum().item()
+            count += len(yb)
+    val_loss = total/count
+    if val_loss &lt; best:
+        best = val_loss
+        best_state = copy.deepcopy(model.state_dict())
+    print(epoch, val_loss, correct/count)
+model.load_state_dict(best_state)
+torch.save(model.state_dict(), &#x27;model.pt&#x27;)</code></pre></div><div data-pane="t" hidden><pre><button class="copy">Copy code</button><code>import numpy as np
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers
+from sklearn.model_selection import train_test_split
+
+tf.keras.utils.set_random_seed(7)
+rng = np.random.default_rng(7)
+X = rng.normal(0,.2,(1200,16,16,1)).astype(&#x27;float32&#x27;)
+y = rng.integers(0,2,1200)
+for i,c in enumerate(y):
+    if c: X[i,:,7:9,0] += 1
+    else: X[i,7:9,:,0] += 1
+model = keras.Sequential([keras.Input((16,16,1)),layers.Conv2D(16,3,padding=&#x27;same&#x27;,activation=&#x27;relu&#x27;),layers.MaxPooling2D(),layers.Conv2D(32,3,padding=&#x27;same&#x27;,activation=&#x27;relu&#x27;),layers.AveragePooling2D(4),layers.Flatten(),layers.Dense(2)])
+
+Xtr,Xte,ytr,yte = train_test_split(X,y,test_size=.2,random_state=7,stratify=y)
+model.compile(optimizer=keras.optimizers.AdamW(learning_rate=1e-3),
+              loss=keras.losses.SparseCategoricalCrossentropy(from_logits=True),
+              metrics=[&#x27;accuracy&#x27;])
+model.fit(Xtr,ytr,validation_data=(Xte,yte),epochs=8,batch_size=64,
+          callbacks=[keras.callbacks.EarlyStopping(patience=2,restore_best_weights=True)])
+model.save(&#x27;model.keras&#x27;)</code></pre></div></div><label class="check"><input type="checkbox" data-done="6"> Mark revised</label></section><section id="s7"><span class="tag">MODULE 07</span><h2>RNN, LSTM and GRU — sequence classification</h2>\[h_t=\tanh(W_xx_t+W_hh_{t-1}+b)\]\[\frac{\partial h_T}{\partial h_t}=\prod_{k=T}^{t+1}\operatorname{diag}(1-h_k^2)W_h\]<p>Repeated Jacobian products can vanish or explode. LSTM introduces a gated additive memory path:</p>\[f_t=\sigma(W_f[x_t;h_{t-1}]+b_f),\quad i_t=\sigma(W_i[x_t;h_{t-1}]+b_i)\]\[o_t=\sigma(W_o[x_t;h_{t-1}]+b_o),\quad \tilde c_t=\tanh(W_c[x_t;h_{t-1}]+b_c)\]\[c_t=f_t\odot c_{t-1}+i_t\odot\tilde c_t,\quad h_t=o_t\odot\tanh(c_t)\]<p>The direct cell-state gradient path is a product of forget gates (not the entire derivative). GRU merges memory and hidden state using update/reset gates. LSTM parameter count in Keras is \(4h(d+h+1)\); PyTorch uses two bias vectors, yielding \(4h(d+h+2)\) with biases enabled. Bidirectional models cannot be used unchanged for causal streaming. Pad and mask variable lengths, use packed sequences in PyTorch when appropriate.</p><div class="lab"><h3>Memory retention</h3><label>Forget gate <input id="forget" type="range" min="0" max="1" step=".01" value=".9"></label><canvas id="memory"></canvas><output id="memout"></output></div><details><summary>Why not use a BiLSTM for real-time forecasting?</summary><p>Its backward direction would need future observations. I would use a causal LSTM or a causal Transformer and evaluate using chronological splits.</p></details><p>Both scripts are standalone toy classification examples. The held-out split is validation for demonstration; reserve a separate untouched test set for real evaluation.</p><div class="tabs"><button data-tab="p">PyTorch</button><button data-tab="t">TensorFlow / Keras</button><div data-pane="p"><pre><button class="copy">Copy code</button><code>import numpy as np
+import torch
+from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
+from sklearn.model_selection import train_test_split
+
+torch.manual_seed(7)
+rng = np.random.default_rng(7)
+device = torch.device(&#x27;cuda&#x27; if torch.cuda.is_available() else &#x27;cpu&#x27;)
+X = rng.normal(size=(2000,20,4)).astype(&#x27;float32&#x27;)
+y = (X[:,:5,0].mean(1)+X[:,-5:,1].mean(1)&gt;0).astype(&#x27;int64&#x27;)
+class Model(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.rnn = nn.LSTM(4,32,batch_first=True)
+        self.head = nn.Linear(32,2)
+    def forward(self,x):
+        _,(h,c) = self.rnn(x)
+        return self.head(h[-1])
+model = Model()
+
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=.2, random_state=7, stratify=y)
+def loader(x, y, shuffle=False):
+    return DataLoader(TensorDataset(torch.from_numpy(x), torch.from_numpy(y).long()), batch_size=64, shuffle=shuffle)
+train, valid = loader(Xtr,ytr,True), loader(Xte,yte)
+model = model.to(device)
+opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+criterion = nn.CrossEntropyLoss()
+best = float(&#x27;inf&#x27;)
+import copy
+for epoch in range(8):
+    model.train()
+    for xb,yb in train:
+        xb,yb = xb.to(device),yb.to(device)
+        opt.zero_grad(set_to_none=True)
+        loss = criterion(model(xb),yb)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.)
+        opt.step()
+    model.eval()
+    total = correct = count = 0
+    with torch.inference_mode():
+        for xb,yb in valid:
+            xb,yb = xb.to(device),yb.to(device)
+            logits = model(xb)
+            total += criterion(logits,yb).item()*len(yb)
+            correct += (logits.argmax(1)==yb).sum().item()
+            count += len(yb)
+    val_loss = total/count
+    if val_loss &lt; best:
+        best = val_loss
+        best_state = copy.deepcopy(model.state_dict())
+    print(epoch, val_loss, correct/count)
+model.load_state_dict(best_state)
+torch.save(model.state_dict(), &#x27;model.pt&#x27;)</code></pre></div><div data-pane="t" hidden><pre><button class="copy">Copy code</button><code>import numpy as np
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers
+from sklearn.model_selection import train_test_split
+
+tf.keras.utils.set_random_seed(7)
+rng = np.random.default_rng(7)
+X = rng.normal(size=(2000,20,4)).astype(&#x27;float32&#x27;)
+y = (X[:,:5,0].mean(1)+X[:,-5:,1].mean(1)&gt;0).astype(&#x27;int64&#x27;)
+model = keras.Sequential([keras.Input((20,4)),layers.LSTM(32),layers.Dense(2)])
+
+Xtr,Xte,ytr,yte = train_test_split(X,y,test_size=.2,random_state=7,stratify=y)
+model.compile(optimizer=keras.optimizers.AdamW(learning_rate=1e-3),
+              loss=keras.losses.SparseCategoricalCrossentropy(from_logits=True),
+              metrics=[&#x27;accuracy&#x27;])
+model.fit(Xtr,ytr,validation_data=(Xte,yte),epochs=8,batch_size=64,
+          callbacks=[keras.callbacks.EarlyStopping(patience=2,restore_best_weights=True)])
+model.save(&#x27;model.keras&#x27;)</code></pre></div></div><label class="check"><input type="checkbox" data-done="7"> Mark revised</label></section><section id="s8"><span class="tag">MODULE 08</span><h2>Transformer — attention-based sequence classification</h2><p>Seq2Seq originally compressed an input sequence into an encoder state. Attention removed that bottleneck by letting the decoder access all encoder states. Transformers replace recurrence with attention and position information.</p>\[Q=XW_Q,\ K=XW_K,\ V=XW_V,\quad A=\operatorname{softmax}(QK^T/\sqrt{d_k}+M)\]\[\operatorname{Attention}(Q,K,V)=AV,\quad \operatorname{MHA}=\operatorname{Concat}(head_1,\ldots,head_h)W_O\]<p>If independent query/key components have unit variance, their dot product has variance \(d_k\); division by its square root controls logit scale. A causal mask has zero on allowed positions and negative infinity on future positions. Padding masks exclude padding keys. Standard attention costs O(T²d) compute and O(T²) attention matrix memory per head; optimized kernels can reduce materialized memory.</p>\[PE_{p,2i}=\sin(p/10000^{2i/d}),\quad PE_{p,2i+1}=\cos(p/10000^{2i/d})\]<p>Encoder-only models use bidirectional attention; decoder-only models use causal attention; encoder-decoder models add cross-attention. Layer normalization normalizes features within each token. Residuals and pre-normalization help gradient flow. Tune model width, heads, layers, sequence length, dropout and warmup. The following models use learned positions and fixed-length sequences.</p><div class="lab"><h3>Attention matrix</h3><label><input id="causal" type="checkbox"> Causal mask</label><label>Query token <input id="query" type="range" min="0" max="5" value="2"></label><div id="matrix"></div><output id="attout"></output></div><details><summary>Why is Transformer training parallel but generation sequential?</summary><p>During training the full shifted target sequence is known, and causal masking prevents future leakage. During generation the next token is unknown until the previous token is sampled. KV caching avoids recomputing past keys and values.</p></details><p>Both scripts are standalone toy classification examples. The held-out split is validation for demonstration; reserve a separate untouched test set for real evaluation.</p><div class="tabs"><button data-tab="p">PyTorch</button><button data-tab="t">TensorFlow / Keras</button><div data-pane="p"><pre><button class="copy">Copy code</button><code>import numpy as np
+import torch
+from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
+from sklearn.model_selection import train_test_split
+
+torch.manual_seed(7)
+rng = np.random.default_rng(7)
+device = torch.device(&#x27;cuda&#x27; if torch.cuda.is_available() else &#x27;cpu&#x27;)
+X = rng.normal(size=(2000,20,4)).astype(&#x27;float32&#x27;)
+y = (X[:,0,0]+X[:,-1,0]&gt;0).astype(&#x27;int64&#x27;)
+class Model(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.proj = nn.Linear(4,32)
+        self.pos = nn.Parameter(torch.zeros(1,20,32))
+        block = nn.TransformerEncoderLayer(32,4,64,batch_first=True,norm_first=True)
+        self.enc = nn.TransformerEncoder(block,2)
+        self.head = nn.Linear(32,2)
+    def forward(self,x):
+        h = self.enc(self.proj(x)+self.pos)
+        return self.head(h.mean(1))
+model = Model()
+
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=.2, random_state=7, stratify=y)
+def loader(x, y, shuffle=False):
+    return DataLoader(TensorDataset(torch.from_numpy(x), torch.from_numpy(y).long()), batch_size=64, shuffle=shuffle)
+train, valid = loader(Xtr,ytr,True), loader(Xte,yte)
+model = model.to(device)
+opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+criterion = nn.CrossEntropyLoss()
+best = float(&#x27;inf&#x27;)
+import copy
+for epoch in range(8):
+    model.train()
+    for xb,yb in train:
+        xb,yb = xb.to(device),yb.to(device)
+        opt.zero_grad(set_to_none=True)
+        loss = criterion(model(xb),yb)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.)
+        opt.step()
+    model.eval()
+    total = correct = count = 0
+    with torch.inference_mode():
+        for xb,yb in valid:
+            xb,yb = xb.to(device),yb.to(device)
+            logits = model(xb)
+            total += criterion(logits,yb).item()*len(yb)
+            correct += (logits.argmax(1)==yb).sum().item()
+            count += len(yb)
+    val_loss = total/count
+    if val_loss &lt; best:
+        best = val_loss
+        best_state = copy.deepcopy(model.state_dict())
+    print(epoch, val_loss, correct/count)
+model.load_state_dict(best_state)
+torch.save(model.state_dict(), &#x27;model.pt&#x27;)</code></pre></div><div data-pane="t" hidden><pre><button class="copy">Copy code</button><code>import numpy as np
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers
+from sklearn.model_selection import train_test_split
+
+tf.keras.utils.set_random_seed(7)
+rng = np.random.default_rng(7)
+X = rng.normal(size=(2000,20,4)).astype(&#x27;float32&#x27;)
+y = (X[:,0,0]+X[:,-1,0]&gt;0).astype(&#x27;int64&#x27;)
+class Model(keras.Model):
+    def __init__(self):
+        super().__init__()
+        self.proj = layers.Dense(32)
+        self.pos = layers.Embedding(20,32)
+        self.att = layers.MultiHeadAttention(num_heads=4,key_dim=8)
+        self.n1 = layers.LayerNormalization()
+        self.n2 = layers.LayerNormalization()
+        self.ff = keras.Sequential([layers.Dense(64,activation=&#x27;gelu&#x27;),layers.Dense(32)])
+        self.head = layers.Dense(2)
+    def call(self,x,training=False):
+        h = self.proj(x)+self.pos(tf.range(tf.shape(x)[1]))
+        z = self.n1(h)
+        h = h+self.att(z,z,training=training)
+        h = h+self.ff(self.n2(h),training=training)
+        return self.head(tf.reduce_mean(h,axis=1))
+model = Model()
+# Save weights instead of a full custom-class model for this example.
+
+Xtr,Xte,ytr,yte = train_test_split(X,y,test_size=.2,random_state=7,stratify=y)
+model.compile(optimizer=keras.optimizers.AdamW(learning_rate=1e-3),
+              loss=keras.losses.SparseCategoricalCrossentropy(from_logits=True),
+              metrics=[&#x27;accuracy&#x27;])
+model.fit(Xtr,ytr,validation_data=(Xte,yte),epochs=8,batch_size=64,
+          callbacks=[keras.callbacks.EarlyStopping(patience=2,restore_best_weights=True)])
+model.save_weights(&#x27;model.weights.h5&#x27;)</code></pre></div></div><label class="check"><input type="checkbox" data-done="8"> Mark revised</label></section><section id="s9"><span class="tag">MODULE 09</span><h2>Decoder-only language modeling and masks</h2><p>Shift input and target by one token. Train using teacher forcing and ignore padding targets. The factorization is \(p(x_{1:T})=\prod_t p(x_t\mid x_{&lt;t})\). Perplexity is \(\exp(\text{mean NLL})\), comparable only under compatible tokenization and evaluation.</p><pre><button class="copy">Copy code</button><code>import torch
+from torch import nn
+import torch.nn.functional as F
+class LM(nn.Module):
+    def __init__(self,vocab=100,d=32):
+        super().__init__()
+        self.emb=nn.Embedding(vocab,d)
+        self.pos=nn.Embedding(128,d)
+        self.enc=nn.TransformerEncoder(nn.TransformerEncoderLayer(d,4,64,batch_first=True),2)
+        self.head=nn.Linear(d,vocab)
+    def forward(self,x):
+        t=x.size(1)
+        mask=torch.ones(t,t,device=x.device,dtype=torch.bool).triu(1)
+        h=self.emb(x)+self.pos(torch.arange(t,device=x.device))
+        return self.head(self.enc(h,mask=mask))
+model=LM()
+opt=torch.optim.AdamW(model.parameters(),lr=.001)
+# Toy repeated sequences, no padding
+for _ in range(20):
+    seq=(torch.arange(17)[None,:]+torch.randint(0,100,(32,1)))%100
+    logits=model(seq[:,:-1])
+    loss=F.cross_entropy(logits.reshape(-1,100),seq[:,1:].reshape(-1))
+    opt.zero_grad(); loss.backward(); opt.step()
+model.eval()
+with torch.inference_mode():
+    x=torch.tensor([[1,2,3]])
+    for _ in range(5):
+        x=torch.cat([x,model(x)[:,-1].argmax(-1,keepdim=True)],dim=1)
+print(x)</code></pre><pre><button class="copy">Copy code</button><code>import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers
+class LM(keras.Model):
+    def __init__(self):
+        super().__init__()
+        self.emb=layers.Embedding(100,32)
+        self.pos=layers.Embedding(128,32)
+        self.att=layers.MultiHeadAttention(4,8)
+        self.norm=layers.LayerNormalization()
+        self.ff=keras.Sequential([layers.Dense(64,activation=&#x27;gelu&#x27;),layers.Dense(32)])
+        self.norm2=layers.LayerNormalization()
+        self.head=layers.Dense(100)
+    def call(self,x,training=False):
+        h=self.emb(x)+self.pos(tf.range(tf.shape(x)[1]))
+        h=self.norm(h+self.att(h,h,use_causal_mask=True,training=training))
+        return self.head(self.norm2(h+self.ff(h,training=training)))
+model=LM(); opt=keras.optimizers.AdamW(.001)
+for _ in range(20):
+    seq=(tf.range(17)[None,:]+tf.random.uniform((32,1),0,100,dtype=tf.int32))%100
+    with tf.GradientTape() as tape:
+        logits=model(seq[:,:-1],training=True)
+        loss=tf.reduce_mean(tf.nn.sparse_softmax_cross_entropy_with_logits(labels=seq[:,1:],logits=logits))
+    opt.apply_gradients(zip(tape.gradient(loss,model.trainable_variables),model.trainable_variables))
+x=tf.constant([[1,2,3]])
+for _ in range(5):
+    x=tf.concat([x,tf.argmax(model(x)[:,-1],axis=-1,output_type=tf.int32)[:,None]],axis=1)
+print(x)</code></pre><p>These are tiny educational models, not pretrained LLMs. Real training uses tokenizers, padding masks, large corpora, distributed optimization and checkpointing. Generation can use temperature \(p_i\propto e^{z_i/T}\), top-k and nucleus sampling. Retrieval top-k is a different parameter.</p><label class="check"><input type="checkbox" data-done="9"> Mark revised</label></section><section id="s10"><span class="tag">MODULE 10</span><h2>Custom training, regularization and validation</h2>\[L_{reg}=L+\lambda_1\|w\|_1+\lambda_2\|w\|_2^2\]<p>Dropout uses inverted scaling \(\tilde h=m\odot h/(1-p)\), where each mask entry is Bernoulli(1-p). At inference dropout is disabled. BatchNorm uses running statistics at inference; LayerNorm does not depend on batch statistics. Early stopping monitors validation loss with patience and restores the best weights. Fit preprocessing only on training folds. Use grouped splits for related samples and chronological splits for forecasting. Nested CV separates tuning from performance estimation.</p><pre><button class="copy">Copy code</button><code># TensorFlow custom training loop; model and train_ds already defined
+optimizer = tf.keras.optimizers.AdamW(1e-3)
+loss_fn = tf.keras.losses.SparseCategoricalCrossentropy(from_logits=True)
+@tf.function
+def train_step(x,y):
+    with tf.GradientTape() as tape:
+        logits=model(x,training=True)
+        loss=loss_fn(y,logits)
+        if model.losses:
+            loss += tf.add_n(model.losses)
+    grads=tape.gradient(loss,model.trainable_variables)
+    grads,_=tf.clip_by_global_norm(grads,1.)
+    optimizer.apply_gradients(zip(grads,model.trainable_variables))
+    return loss
+for epoch in range(5):
+    metric=tf.keras.metrics.Mean()
+    for x,y in train_ds:
+        metric.update_state(train_step(x,y),sample_weight=tf.shape(y)[0])
+    print(metric.result().numpy())</code></pre><p>For PyTorch, the previous model loops already demonstrate custom optimization, gradient clipping, evaluation and best checkpoint restoration. For gradient accumulation, divide loss by accumulation steps for equal-size microbatches and handle the final partial group. For unequal batches, normalize by actual sample/token count.</p><div class="lab"><h3>Early stopping</h3><label>Patience <input id="patience" type="range" min="1" max="8" value="3"></label><canvas id="early"></canvas><output id="earlyout"></output></div><label class="check"><input type="checkbox" data-done="10"> Mark revised</label></section><section id="s11"><span class="tag">MODULE 11</span><h2>Performance, debugging and production inference</h2><p>Profile before optimizing: data loading, CPU preprocessing, host-to-device transfers, kernel execution and memory can each bottleneck training. Mixed precision uses lower-precision operations where safe; FP16 commonly needs loss scaling, BF16 usually does not. Distributed data parallel averages gradients across replicas; model parallelism partitions weights or computation.</p>\[\text{throughput}=N/t,\quad \text{effective batch}=B_{device}\times N_{devices}\times N_{accum}\]<p>Parameter memory is roughly parameter count times bytes per parameter; gradients, optimizer states and activations add substantial memory. Adam commonly stores two moment buffers. Measure peak memory rather than assuming parameter memory equals training memory.</p><pre><button class="copy">Copy code</button><code># PyTorch CUDA mixed precision snippet; model, opt, xb, yb defined
+scaler = torch.amp.GradScaler(&#x27;cuda&#x27;)
+opt.zero_grad(set_to_none=True)
+with torch.autocast(device_type=&#x27;cuda&#x27;,dtype=torch.float16):
+    loss = criterion(model(xb),yb)
+scaler.scale(loss).backward()
+scaler.unscale_(opt)
+torch.nn.utils.clip_grad_norm_(model.parameters(),1.)
+scaler.step(opt)
+scaler.update()</code></pre><pre><button class="copy">Copy code</button><code># Keras: set before constructing the model; use a float32 output head
+keras.mixed_precision.set_global_policy(&#x27;mixed_float16&#x27;)
+# model.fit with compile handles loss scaling for supported optimizers.</code></pre><table><tr><th>Symptom</th><th>Investigation</th></tr><tr><td>NaN loss</td><td>Check input finiteness, logits, learning rate, mixed precision, gradient norms.</td></tr><tr><td>Loss stuck</td><td>Overfit a tiny batch, inspect labels and gradients, verify optimizer updates.</td></tr><tr><td>GPU OOM</td><td>Reduce batch/sequence length, use accumulation or activation checkpointing.</td></tr><tr><td>Train/serve mismatch</td><td>Check preprocessing, feature order, dtype, eval mode and versioning.</td></tr></table><p>For deployment package model architecture, weights, preprocessing, input schema and version. Use a container and a managed endpoint such as SageMaker or Azure ML. Benchmark p50/p95 latency, throughput and error rate; monitor drift and delayed labels. Do not load untrusted serialized models.</p><pre><button class="copy">Copy code</button><code># PyTorch inference: recreate the same architecture first
+model.load_state_dict(torch.load(&#x27;model.pt&#x27;,map_location=device,weights_only=True))
+model.eval()
+with torch.inference_mode():
+    probabilities = model(torch.from_numpy(X[:5]).to(device)).softmax(-1)</code></pre><pre><button class="copy">Copy code</button><code># Keras inference for saved standard Sequential models
+model = keras.models.load_model(&#x27;model.keras&#x27;)
+probabilities = tf.nn.softmax(model(X[:5],training=False),axis=-1)</code></pre><label class="check"><input type="checkbox" data-done="11"> Mark revised</label></section><section id="s12"><span class="tag">MODULE 12</span><h2>Interview practice — scenario answers</h2><details><summary>What is the difference between model.eval and no_grad?</summary><p>eval changes layer behavior such as dropout and batch normalization. no_grad disables gradient recording. I use both for validation, or inference_mode when appropriate.</p></details><details><summary>How do you select a loss?</summary><p>I start from the output distribution and business cost. Cross-entropy is a natural likelihood objective for classification, while Huber can be more robust for regression. I validate against the business metric, not just the training loss.</p></details><details><summary>Why is validation accuracy unstable?</summary><p>I check sample size, class balance, leakage, stochastic preprocessing and whether inference mode is set. I report uncertainty and inspect per-class metrics.</p></details><details><summary>How would you implement a product classifier?</summary><p>I would establish a TF-IDF and boosted-tree baseline, then compare a neural text encoder if it improves rare-category performance. I would split by product family where duplicates are likely.</p></details><details><summary>How would you design a payments anomaly detector?</summary><p>I would preserve time order, define directional business anomalies and compare statistical baselines with sequence models. I would tune thresholds on historical validation windows and monitor false alerts.</p></details><details><summary>How does this relate to MRMA?</summary><p>The foundation model is consumed through Bedrock, rather than trained from scratch. Understanding attention, embeddings and causal generation helps diagnose retrieval and generation behavior, but I would not claim to have trained Claude.</p></details><details><summary>How do you choose CNN versus Transformer?</summary><p>I compare data volume, spatial locality, compute and latency. A pretrained CNN is a strong baseline for images; a vision Transformer may help with global context. I would benchmark both.</p></details><details><summary>How would you lead a model debugging session?</summary><p>I would reproduce the issue, isolate data versus model versus serving, assign focused experiments, agree on acceptance metrics and document the decision. I would avoid changing multiple variables at once.</p></details><details><summary>How do you test a custom loss?</summary><p>I compare against a known implementation on small tensors, test extreme logits and shapes, check finite gradients and use finite differences on a small double-precision example.</p></details><details><summary>What is gradient accumulation?</summary><p>It combines gradients from microbatches before an optimizer update. It reduces activation memory but does not exactly reproduce large-batch behavior with batch-dependent layers.</p></details><details><summary>What is transfer learning?</summary><p>I reuse pretrained representations, train a task-specific head and selectively unfreeze layers. I monitor domain mismatch and use a lower learning rate for pretrained weights.</p></details><details><summary>How do you ensure reproducibility?</summary><p>I version data, code, dependencies, seeds, split definitions and checkpoints. I document nondeterministic accelerator operations and report variation across runs.</p></details><label class="check"><input type="checkbox" data-done="12"> Mark revised</label></section><footer>Further study: <a href="https://pytorch.org/tutorials/">PyTorch tutorials</a> · <a href="https://www.tensorflow.org/tutorials">TensorFlow tutorials</a> · <a href="https://keras.io/guides/">Keras guides</a></footer></main><script>const $=id=>document.getElementById(id);function plot(id,series,min,max){let c=$(id),w=c.width=800,h=c.height=240,g=c.getContext('2d');g.clearRect(0,0,w,h);g.strokeStyle='#dce4f4';for(let i=0;i<5;i++){let y=15+i*52;g.beginPath();g.moveTo(40,y);g.lineTo(785,y);g.stroke();g.fillStyle='#52627b';g.fillText((max-(max-min)*i/4).toFixed(2),2,y+4)}series.forEach((s,j)=>{g.strokeStyle=['#285ee8','#e62e89','#079b80'][j];g.lineWidth=3;g.beginPath();s.forEach((v,i)=>{let x=40+745*i/(s.length-1),y=15+208*(max-v)/(max-min);if(i)g.lineTo(x,y);else g.moveTo(x,y)});g.stroke()})}function update(){let eta=+$('lr').value,w=0,a=[];for(let i=0;i<18;i++){a.push((w-3)**2);w-=2*eta*(w-3)}plot('gd',[a],0,Math.max(...a,1));$('gdout').textContent=`η=${eta}; final loss ${a.at(-1).toPrecision(4)}`;let d=+$('delta').value,x=Array.from({length:81},(_,i)=>(i-40)/10);plot('lossplot',[x.map(v=>v*v),x.map(Math.abs),x.map(v=>Math.abs(v)<=d?v*v/2:d*(Math.abs(v)-d/2))],0,16);$('lossout').textContent=`δ=${d} · blue MSE, pink MAE, green Huber`;let f={ReLU:x=>Math.max(0,x),Sigmoid:x=>1/(1+Math.exp(-x)),Tanh:Math.tanh,SiLU:x=>x/(1+Math.exp(-x))}[$('act').value];plot('actplot',[x.map(f),x.map(v=>(f(v+.001)-f(v-.001))/.002)],-2,4);let n=+$('size').value,k=+$('kernel').value,s=+$('stride').value,p=+$('pad').value,o=Math.floor((n+2*p-k)/s)+1;$('cnn').textContent=[n,k,s,p].every(Number.isInteger)&&n>0&&k>0&&s>0&&p>=0&&o>0?`Output ${o} × ${o}; parameters for 16 filters and 3 channels: ${16*(3*k*k+1)}`:'Invalid dimensions';let gate=+$('forget').value,m=Array.from({length:31},(_,i)=>gate**i);plot('memory',[m],0,1);$('memout').textContent=`After 30 steps: ${m[30].toFixed(5)}`;let q=+$('query').value,ca=$('causal').checked,html='',row=[];for(let i=0;i<6;i++){let a=Array.from({length:6},(_,j)=>ca&&j>i?0:Math.exp(Math.cos(i-j)*2)),sum=a.reduce((a,b)=>a+b);a=a.map(v=>v/sum);if(i===q)row=a;html+=a.map(v=>`<span style="background:rgba(89,62,210,${.08+.92*v});border:${i===q?'2px solid #f07822':'1px solid #fff'}">${v.toFixed(2)}</span>`).join('')}$('matrix').innerHTML=html;$('attout').textContent=`Query ${q+1}: weights sum to ${row.reduce((a,b)=>a+b).toFixed(2)}`;let tr=Array.from({length:20},(_,i)=>1.2*Math.exp(-i/5)+.08),va=tr.map((v,i)=>v+.018*Math.max(0,i-5)**2),best=Infinity,bi=0,stop=19;for(let i=0;i<20;i++){if(va[i]<best){best=va[i];bi=i}else if(i-bi>=+$('patience').value){stop=i;break}}plot('early',[tr.slice(0,stop+1),va.slice(0,stop+1)],0,Math.max(...va.slice(0,stop+1),1.4));$('earlyout').textContent=`Best epoch ${bi+1}; stop epoch ${stop+1}. Blue train, pink validation.`}document.querySelectorAll('.lab input,.lab select').forEach(e=>e.addEventListener('input',update));document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>b.parentElement.querySelectorAll('[data-pane]').forEach(p=>p.hidden=p.dataset.pane!==b.dataset.tab));document.querySelectorAll('.copy').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.nextElementSibling.textContent);b.textContent='Copied'}catch{b.textContent='Select code to copy'}});$('search').oninput=()=>document.querySelectorAll('section').forEach(s=>s.hidden=!s.textContent.toLowerCase().includes($('search').value.toLowerCase()));let checks=[...document.querySelectorAll('[data-done]')];function progress(){let n=checks.filter(c=>c.checked).length;$('progress').value=n;$('status').textContent=`${n} / ${checks.length} modules revised`}checks.forEach(c=>{try{c.checked=localStorage.getItem('pttf'+c.dataset.done)==='1'}catch{}c.onchange=()=>{try{localStorage.setItem('pttf'+c.dataset.done,c.checked?'1':'0')}catch{}progress()}});progress();update();</script></body></html>
